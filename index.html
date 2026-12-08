@@ -1,0 +1,1529 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>বিডি বাংলাদেশ বাস — SR Bus 3D Highway Simulator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap');
+
+        *, *::before, *::after {
+            font-family: 'Hind Siliguri', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            box-sizing: border-box;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050b14;
+            color: #fff;
+        }
+
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 1;
+            overflow: hidden;
+        }
+        #canvas-container canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4);
+        }
+
+        .neon-text-gold {
+            text-shadow: 0 0 10px rgba(234, 179, 8, 0.6);
+        }
+
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 4px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(34, 197, 94, 0.6);
+            border-radius: 4px;
+        }
+
+        @keyframes helperBounce {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-5px) scale(1.02); }
+        }
+        .helper-bubble {
+            animation: helperBounce 2.5s infinite ease-in-out;
+        }
+
+        .cockpit-view-frame {
+            border: 24px solid rgba(15, 15, 15, 0.95);
+            border-top-width: 16px;
+            border-bottom-width: 32px;
+            box-shadow: inset 0 0 50px rgba(0, 0, 0, 0.8);
+        }
+
+        #touch-steering {
+            transition: transform 0.1s ease-out;
+            touch-action: none;
+        }
+
+        @keyframes crashFlash {
+            0% { background-color: rgba(239, 68, 68, 0.5); }
+            100% { background-color: transparent; }
+        }
+        .crash-effect {
+            animation: crashFlash 0.4s ease-out;
+        }
+    </style>
+</head>
+<body class="relative w-full h-full">
+
+    <!-- 3D Canvas -->
+    <div id="canvas-container"></div>
+    <div id="crash-overlay" class="absolute inset-0 pointer-events-none z-30"></div>
+
+    <!-- MAIN MENU UI (HOME PAGE) -->
+    <div id="main-menu" class="absolute inset-0 z-20 flex flex-col justify-between p-4 sm:p-6 md:p-8 bg-gradient-to-b from-black/70 via-transparent to-black/80">
+
+        <!-- Top Bar: Money & Title -->
+        <div class="flex justify-between items-center w-full max-w-7xl mx-auto">
+            <div class="glass-panel px-4 py-2 rounded-2xl flex items-center space-x-3 border-emerald-500/30">
+                <div class="w-10 h-10 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400 text-xl font-bold border border-emerald-400">
+                    ৳
+                </div>
+                <div>
+                    <div class="text-xs text-gray-400 uppercase tracking-wider">মোট টাকা</div>
+                    <div id="total-money-display" class="text-xl sm:text-2xl font-bold text-amber-400 neon-text-gold">৳ 0</div>
+                </div>
+            </div>
+
+            <div class="text-center hidden md:block">
+                <h1 class="text-3xl lg:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-green-400 via-emerald-300 to-yellow-400 tracking-wide drop-shadow-lg">
+                    বিডি বাংলাদেশ বাস
+                </h1>
+                <p class="text-xs text-emerald-400 font-semibold tracking-widest mt-1">REALISTIC 3D HIGHWAY SIMULATOR</p>
+            </div>
+
+            <button id="reset-money-btn" class="glass-panel px-3 py-2 rounded-xl text-xs text-gray-300 hover:text-white hover:border-red-500/50 transition">
+                <i class="fa-solid fa-rotate-left mr-1"></i> রিসেট
+            </button>
+        </div>
+
+        <!-- Mobile Title -->
+        <div class="text-center md:hidden my-2">
+            <h1 class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-yellow-400">
+                বিডি বাংলাদেশ বাস
+            </h1>
+        </div>
+
+        <!-- Central Config Hub -->
+        <div class="w-full max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-4 items-center my-auto">
+
+            <!-- Left Info Panel (SR Bus Rules) -->
+            <div class="md:col-span-4 lg:col-span-3 space-y-3">
+                <div class="glass-panel p-4 rounded-2xl border-emerald-500/20">
+                    <h3 class="text-emerald-400 font-bold text-lg mb-2 flex items-center">
+                        <i class="fa-solid fa-circle-info mr-2"></i> গেমের নতুন নিয়মাবলী
+                    </h3>
+                    <ul class="text-xs text-gray-300 space-y-2 leading-relaxed">
+                        <li><i class="fa-solid fa-gas-pump text-amber-400 mr-1"></i> প্রতি <b>২০০ কিমি</b> পর পর ফুয়েল স্টেশন (<b>৳১০</b>) ও রিপেয়ার স্টেশন।</li>
+                        <li><i class="fa-solid fa-door-open text-blue-400 mr-1"></i> <b>যাত্রী নিয়ম:</b> যাত্রীরা শুধু খেলার <b>শুরুতে উঠবে</b> এবং গন্তব্যে <b>শেষে নামবে</b>।</li>
+                        <li><i class="fa-solid fa-bullhorn text-yellow-400 mr-1"></i> <b>H</b> চাপলে বা হর্ন বাটনে ক্লিক করলে গাড়ির হর্ন বাজবে।</li>
+                        <li><i class="fa-solid fa-road text-emerald-400 mr-1"></i> সুন্দর সমতল হাইওয়ে রাস্তা • <b>D = বামে</b> ও <b>A = ডানে</b>।</li>
+                        <li><i class="fa-solid fa-volume-high text-green-400 mr-1"></i> প্রতি <b>২০ সেকেন্ডে</b> হেলপার কালামের মজার বাংলা সিনেমার ডায়ালগ!</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Middle Empty Spacer -->
+            <div class="hidden md:block md:col-span-4 lg:col-span-5 pointer-events-none"></div>
+
+            <!-- Right Options Panel -->
+            <div class="md:col-span-4 lg:col-span-4 space-y-4">
+                <div class="glass-panel p-4 rounded-2xl space-y-4 max-h-[60vh] overflow-y-auto custom-scroll">
+
+                    <!-- Bus Selector -->
+                    <div>
+                        <label class="text-xs font-bold text-emerald-400 uppercase tracking-wider block mb-2">
+                            <i class="fa-solid fa-bus mr-1"></i> বাস নির্বাচন করুন
+                        </label>
+                        <div class="grid grid-cols-3 gap-2" id="bus-selector">
+                            <button data-bus="sr" class="bus-opt-btn active glass-panel p-2 rounded-xl text-center border-emerald-400 bg-emerald-500/20">
+                                <div class="text-xs font-bold text-yellow-300">SR Travels</div>
+                                <div class="text-[10px] text-gray-300">হাই-ডিলাক্স</div>
+                            </button>
+                            <button data-bus="hanif" class="bus-opt-btn glass-panel p-2 rounded-xl text-center hover:border-emerald-400">
+                                <div class="text-xs font-bold text-white">Hanif</div>
+                                <div class="text-[10px] text-gray-400">এসি বিজনেস</div>
+                            </button>
+                            <button data-bus="nabil" class="bus-opt-btn glass-panel p-2 rounded-xl text-center hover:border-emerald-400">
+                                <div class="text-xs font-bold text-white">Nabil</div>
+                                <div class="text-[10px] text-gray-400">স্ক্যানিয়া 4D</div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Environment & Camera Mode -->
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="text-xs font-bold text-gray-300 block mb-1">সময় (Time)</label>
+                            <select id="time-mode-select" class="w-full bg-slate-900/90 text-xs border border-gray-600 rounded-xl p-2 text-white outline-none focus:border-emerald-400">
+                                <option value="day">☀️ দিন (Day Mode)</option>
+                                <option value="night">🌙 রাত (Night Mode)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold text-gray-300 block mb-1">ক্যামেরা (Camera)</label>
+                            <select id="camera-mode-select" class="w-full bg-slate-900/90 text-xs border border-gray-600 rounded-xl p-2 text-white outline-none focus:border-emerald-400">
+                                <option value="exterior">📷 বাহির (Exterior)</option>
+                                <option value="interior">🚘 ককপিট (Interior)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Route Selector -->
+                    <div>
+                        <label class="text-xs font-bold text-emerald-400 uppercase tracking-wider block mb-2">
+                            <i class="fa-solid fa-map-location-dot mr-1"></i> রুট ও ম্যাপ নির্বাচন (৭টি রুট)
+                        </label>
+                        <div class="space-y-2 text-xs" id="route-selector"></div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Start Button Action -->
+        <div class="w-full max-w-md mx-auto text-center mt-2">
+            <button id="start-game-btn" class="w-full py-3 sm:py-4 px-8 rounded-2xl bg-gradient-to-r from-emerald-500 via-green-500 to-emerald-600 hover:from-emerald-400 hover:to-green-400 text-slate-950 font-extrabold text-lg sm:text-xl shadow-lg shadow-green-500/40 transform hover:scale-[1.02] active:scale-95 transition-all duration-200 border border-green-300">
+                <i class="fa-solid fa-play mr-2"></i> যাত্রা শুরু করুন (START GAME)
+            </button>
+        </div>
+    </div>
+
+    <!-- IN-GAME HUD & DASHBOARD -->
+    <div id="game-hud" class="absolute inset-0 z-10 pointer-events-none hidden flex-col justify-between p-3 sm:p-5">
+
+        <!-- Top HUD Row -->
+        <div class="flex justify-between items-start w-full">
+
+            <!-- Left Info: Helper Dialogue & Route -->
+            <div class="space-y-2 pointer-events-auto max-w-xs sm:max-w-sm">
+                <div id="helper-bubble" class="helper-bubble glass-panel p-3 rounded-2xl border-emerald-400/50 bg-slate-900/90 flex items-center space-x-3 shadow-xl">
+                    <div class="w-10 h-10 rounded-full bg-yellow-500/20 border border-yellow-400 flex items-center justify-center text-yellow-400 text-lg flex-shrink-0">
+                        <i class="fa-solid fa-user-ninja"></i>
+                    </div>
+                    <div>
+                        <div class="text-[10px] text-yellow-400 font-bold uppercase tracking-wider flex items-center">
+                            <span>হেলপার কালাম (২০সেকে.)</span>
+                            <button id="voice-toggle-btn" type="button" title="ভয়েস চালু/বন্ধ" class="ml-2 px-1.5 py-0.5 rounded bg-emerald-500/20 text-green-400 hover:bg-emerald-500/30">
+                                <i id="voice-icon" class="fa-solid fa-volume-high text-xs animate-pulse"></i>
+                            </button>
+                        </div>
+                        <div id="helper-text" class="text-xs sm:text-sm text-white font-semibold leading-tight">"ওস্তাদ আইজকা গাড়ি টান হবে আগুন!"</div>
+                    </div>
+                </div>
+
+                <div class="glass-panel px-3 py-2 rounded-xl border-white/10 text-xs">
+                    <div class="flex justify-between text-gray-300">
+                        <span id="hud-route-name">ঢাকা ➔ রংপুর</span>
+                        <span id="hud-money-live" class="text-amber-400 font-bold">৳ 0</span>
+                    </div>
+                    <div class="w-full bg-gray-800 rounded-full h-2 mt-1.5 overflow-hidden">
+                        <div id="route-progress-bar" class="bg-gradient-to-r from-emerald-500 to-yellow-400 h-full w-0 transition-all duration-300"></div>
+                    </div>
+                    <div class="flex justify-between text-[10px] text-gray-300 mt-1">
+                        <span id="hud-dist-covered">0.0 KM</span>
+                        <span id="hud-dist-total">500 KM</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Info: Speedometer, Fuel & Bus Condition -->
+            <div class="pointer-events-auto flex flex-col items-end space-y-2">
+                <div class="glass-panel p-3 rounded-2xl border-emerald-500/30 flex items-center space-x-3 sm:space-x-4">
+                    <div class="text-center">
+                        <div id="hud-speed-val" class="text-2xl sm:text-3xl font-black text-emerald-400 tracking-tighter">0</div>
+                        <div class="text-[9px] text-gray-400 font-bold uppercase">KM/H</div>
+                    </div>
+
+                    <div class="w-[1px] h-8 bg-gray-700"></div>
+
+                    <div class="text-center">
+                        <div id="hud-fuel-val" class="text-base sm:text-lg font-bold text-amber-400">100%</div>
+                        <div class="text-[9px] text-gray-400 font-bold uppercase flex items-center justify-center">
+                            <i class="fa-solid fa-gas-pump mr-1 text-amber-400"></i> ফুয়েল (২০০km)
+                        </div>
+                    </div>
+
+                    <div class="w-[1px] h-8 bg-gray-700"></div>
+
+                    <div class="text-center">
+                        <div id="hud-health-val" class="text-base sm:text-lg font-bold text-emerald-400">100%</div>
+                        <div class="text-[9px] text-gray-400 font-bold uppercase flex items-center justify-center">
+                            <i class="fa-solid fa-shield-halved mr-1 text-emerald-400"></i> রিপেয়ার (২০০km)
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap justify-end gap-2">
+                    <button id="horn-btn" class="glass-panel px-3 py-1.5 rounded-xl text-xs text-yellow-300 hover:bg-yellow-500/20 transition border-yellow-400/30">
+                        <i class="fa-solid fa-bullhorn mr-1"></i> হর্ন (H)
+                    </button>
+                    <button id="repair-btn" class="glass-panel px-3 py-1.5 rounded-xl text-xs text-emerald-300 hover:bg-emerald-500/20 transition border-white/20">
+                        <i class="fa-solid fa-wrench mr-1"></i> মেরামত (৳২০০)
+                    </button>
+                    <button id="refuel-btn" class="glass-panel px-3 py-1.5 rounded-xl text-xs text-amber-300 hover:bg-amber-500/20 transition border-white/20">
+                        <i class="fa-solid fa-gas-pump mr-1"></i> তেল ভরুন (৳১০ - F)
+                    </button>
+                    <button id="cam-toggle-btn" class="glass-panel px-3 py-1.5 rounded-xl text-xs text-white hover:bg-emerald-500/20 transition flex items-center border-white/20">
+                        <i class="fa-solid fa-video mr-1 text-emerald-400"></i> <span id="cam-btn-text">ককপিট ভিউ</span>
+                    </button>
+                    <button id="pause-game-btn" class="glass-panel px-3 py-1.5 rounded-xl text-xs text-white hover:bg-red-500/20 transition border-white/20">
+                        <i class="fa-solid fa-pause text-amber-400"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Center Notification Toast -->
+        <div id="toast-notify" class="self-center glass-panel px-6 py-2.5 rounded-full border-yellow-400/50 text-yellow-300 font-bold text-sm opacity-0 transition-opacity duration-300 shadow-2xl flex items-center space-x-2">
+            <i class="fa-solid fa-bell"></i>
+            <span id="toast-msg">টার্মিনালে যাত্রী উঠছে!</span>
+        </div>
+
+        <!-- Cockpit Glass Frame -->
+        <div id="cockpit-overlay" class="absolute inset-0 cockpit-view-frame pointer-events-none opacity-0 transition-opacity duration-300 z-0"></div>
+
+        <!-- Bottom Controls Row -->
+        <div class="flex justify-between items-end w-full pointer-events-auto z-20 pb-2">
+
+            <!-- Steering Wheel -->
+            <div class="relative w-28 h-28 sm:w-36 sm:h-36 flex items-center justify-center">
+                <div id="touch-steering" class="w-full h-full rounded-full border-4 border-emerald-400/40 bg-slate-900/60 flex items-center justify-center shadow-2xl relative">
+                    <div class="w-4 h-4 rounded-full bg-emerald-400"></div>
+                    <div class="absolute w-full h-1 bg-emerald-400/30"></div>
+                    <div class="absolute h-full w-1 bg-emerald-400/30"></div>
+                    <i class="fa-solid fa-dharmachakra text-4xl sm:text-5xl text-emerald-300/80"></i>
+                </div>
+            </div>
+
+            <!-- Center Controls Info -->
+            <div class="hidden sm:block text-center text-[11px] text-gray-400 glass-panel px-3 py-1 rounded-xl">
+                W/S বা ↑/↓ স্পিড • <b>D (বামে) / A (ডানে)</b> স্টিয়ারিং • <b>H হর্ন</b> • F ফুয়েল (৳১০)
+            </div>
+
+            <!-- Pedals -->
+            <div class="flex space-x-3 items-end">
+                <button id="btn-brake" class="w-14 h-20 sm:w-16 sm:h-24 bg-gradient-to-b from-red-600 to-red-800 rounded-xl border border-red-400/50 active:scale-95 flex flex-col items-center justify-center text-white shadow-lg">
+                    <i class="fa-solid fa-ban text-xl mb-1"></i>
+                    <span class="text-[10px] font-bold">ব্রেক</span>
+                </button>
+                <button id="btn-gas" class="w-16 h-28 sm:w-20 sm:h-32 bg-gradient-to-b from-emerald-500 to-green-700 rounded-xl border border-green-300/50 active:scale-95 flex flex-col items-center justify-center text-white shadow-lg">
+                    <i class="fa-solid fa-gauge-high text-2xl mb-1"></i>
+                    <span class="text-xs font-bold">এক্সিলারেটর</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PAUSE / TRIP FINISH MODAL -->
+    <div id="modal-overlay" class="absolute inset-0 z-30 bg-black/80 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="glass-panel p-6 sm:p-8 rounded-3xl max-w-md w-full border-emerald-400/40 text-center space-y-5">
+            <h2 id="modal-title" class="text-2xl font-black text-emerald-400">গেম পজ করা হয়েছে</h2>
+            <p id="modal-desc" class="text-sm text-gray-300">আপনি কি আবার মূল মেনুতে ফিরতে চান?</p>
+
+            <div class="flex space-x-3 justify-center">
+                <button id="modal-resume-btn" class="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-sm transition">
+                    চালিয়ে যান
+                </button>
+                <button id="modal-menu-btn" class="px-5 py-2.5 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl text-sm transition">
+                    হোম মেনু
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================================
+           1. CONFIGURATION & DATA (SR BUS INSTRUCTIONS)
+           ========================================================================= */
+        const ROUTE_DATA = [
+            { id: 1, name: "ঢাকা ➔ রংপুর", km: 500, type: "highway_yamuna", desc: "আল্ট্রা-স্মুথ সমতল হাইওয়ে" },
+            { id: 2, name: "ঢাকা ➔ বরিশাল", km: 400, type: "highway_padma", desc: "স্মুথ এক্সপ্রেসওয়ে রুট" },
+            { id: 3, name: "ঢাকা ➔ চট্টগ্রাম", km: 700, type: "highway_standard", desc: "আন্তর্জাতিক ট্রাঙ্ক হাইওয়ে" },
+            { id: 4, name: "ঢাকা ➔ সিলেট", km: 600, type: "tea_gardens", desc: "সবুজ চা-বাগানের পাশ দিয়ে সমতল রাস্তা" },
+            { id: 5, name: "ঢাকা ➔ খুলনা", km: 300, type: "sundarban_forest", desc: "সুন্দরবনের পরিবেশ ও সমতল হাইওয়ে" },
+            { id: 6, name: "ঢাকা ➔ রাজশাহী", km: 600, type: "village_markets", desc: "সমতল গ্রামীণ বাজার রুট" },
+            { id: 7, name: "ঢাকা ➔ বান্দরবান", km: 800, type: "mountain_hills", desc: "মনোরম প্রকৃতির সমতল হাইওয়ে" }
+        ];
+
+        const HELPER_DIALOGUES = [
+            "ওস্তাদ, গাড়ি কি হাওয়ায় উড়ে নাকি! পিছনের যাত্রী কয় পাইলট কি বিরিয়ানির বদলে জেট ফুয়েল খাইছে!",
+            "ওস্তাদ বামে চাপেন! ডানে এক ভিলেন হাত নেড়ে লিফট চাইতাছে, কিন্তু ভাড়া না দিলে নেওয়া যাইবো না!",
+            "ওস্তাদ, এইটা কোনো বাস না, এইটা হইল সিনেমার উড়ন্ত রকেট! পিছনের চাচা দোয়া ইউনুস পড়া শুরু করছে!",
+            "ওস্তাদ, সামনে স্পিড ব্রেকার! লাফ দিলে ছাদের সাথে মাথা ফাটায়া যাত্রীরা আলুর ভর্তা হইয়া যাইবো!",
+            "ওস্তাদ, সিনেমার হিরোর মতো এক হাতে স্টিয়ারিং ধরেন না, আমরা তো আর শাকিব খান না যে ভিলেনরে পিটামু!",
+            "ওস্তাদ, এই রোড কি মাখন নাকি! গাড়ি এমন স্মুথ চলতাছে মনে হয় দুধের সাগরে ভাসতাছি!",
+            "ওস্তাদ, হর্ন বাজান! সামনের গাড়ি মনে হয় ড্রাইভার ছাড়াই চলতাছে, নাকি ভূতে চালায়!",
+            "ওস্তাদ, যাত্রীরা সবাই টার্মিনাল থেইকা উইঠা গেছে! এবার সোজা গন্তব্যে গিয়া গাড়ি থামাবো!"
+        ];
+
+        const BUS_TEMPLATES = {
+            sr: { name: "SR Travels", mainColor: 0xd97706, stripeColor: 0x15803d, accent: 0xffffff },
+            hanif: { name: "Hanif Enterprise", mainColor: 0xb91c1c, stripeColor: 0xfacc15, accent: 0x1e3a8a },
+            nabil: { name: "Nabil Paribahan", mainColor: 0x1d4ed8, stripeColor: 0xffffff, accent: 0xd97706 }
+        };
+
+        /* =========================================================================
+           2. GAME STATE MANAGEMENT
+           ========================================================================= */
+        let gameState = {
+            money: parseInt(localStorage.getItem('bd_bus_money') || '500', 10),
+            selectedBus: 'sr',
+            selectedRoute: ROUTE_DATA[0],
+            timeMode: 'day',
+            cameraMode: 'exterior',
+            isDriving: false,
+            isPaused: false,
+            speed: 0,
+            maxSpeed: 120,
+            fuel: 100,
+            health: 100,
+            distanceCovered: 0,
+            lastStation200Km: 0,
+            doorOpenTimer: 0,
+            doorIsOpen: false,
+            tripCompleted: false,
+            voiceEnabled: true
+        };
+
+        const keys = { w: false, a: false, s: false, d: false };
+        let touchGas = false, touchBrake = false, touchSteer = 0;
+
+        /* =========================================================================
+           3. THREE.JS ENGINE SETUP, HORN AUDIO & BENGALI VOICE
+           ========================================================================= */
+        let scene, camera, renderer;
+        let busGroup, busDoorGroup, cockpitCamera;
+        let trafficVehicles = [];
+        let roadSegments = [];
+        let waterPlaneMesh = null;
+        let audioCtx = null;
+
+        const ROAD_WIDTH = 14;
+        const SEGMENT_LENGTH = 120;
+        const TOTAL_SEGMENTS = 18;
+
+        let dirLight, ambientLight;
+        let lastTime = performance.now();
+        let helperTimer = 0;
+        let toastTimeout = null;
+        let waterAnimTime = 0;
+        let cachedVoices = [];
+
+        function playBusHorn() {
+            try {
+                if (!audioCtx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContextClass();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+
+                const now = audioCtx.currentTime;
+                const osc1 = audioCtx.createOscillator();
+                const osc2 = audioCtx.createOscillator();
+                const gainNode = audioCtx.createGain();
+
+                osc1.type = 'sawtooth';
+                osc1.frequency.setValueAtTime(349.23, now);
+                osc1.frequency.linearRampToValueAtTime(362.0, now + 0.12);
+                osc1.frequency.linearRampToValueAtTime(345.0, now + 0.42);
+
+                osc2.type = 'square';
+                osc2.frequency.setValueAtTime(440.0, now);
+                osc2.frequency.linearRampToValueAtTime(455.0, now + 0.12);
+                osc2.frequency.linearRampToValueAtTime(435.0, now + 0.42);
+
+                gainNode.gain.setValueAtTime(0.001, now);
+                gainNode.gain.linearRampToValueAtTime(0.18, now + 0.03);
+                gainNode.gain.setValueAtTime(0.18, now + 0.32);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+
+                osc1.connect(gainNode);
+                osc2.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+
+                osc1.start(now);
+                osc2.start(now);
+                osc1.stop(now + 0.48);
+                osc2.stop(now + 0.48);
+
+                showToast("📢 পুঁ-পুঁ! গাড়ির হর্ন বাজছে!");
+            } catch (err) {
+                console.warn("Horn audio error:", err);
+                showToast("📢 হর্ন বাজছে!");
+            }
+        }
+
+        function loadVoices() {
+            if ('speechSynthesis' in window) {
+                cachedVoices = window.speechSynthesis.getVoices();
+            }
+        }
+        if ('speechSynthesis' in window) {
+            loadVoices();
+            window.speechSynthesis.onvoiceschanged = loadVoices;
+        }
+
+        function speakBengaliDialogue(text) {
+            if (!gameState.voiceEnabled) return;
+            if ('speechSynthesis' in window) {
+                try {
+                    window.speechSynthesis.cancel();
+                    const utterance = new SpeechSynthesisUtterance(text);
+                    utterance.lang = 'bn-BD';
+                    utterance.rate = 0.96;
+                    utterance.pitch = 1.05;
+                    utterance.volume = 1.0;
+
+                    const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices();
+                    const bnVoice = voices.find(v =>
+                        (v.lang && v.lang.toLowerCase().includes('bn')) ||
+                        (v.name && v.name.toLowerCase().includes('bangla')) ||
+                        (v.name && v.name.toLowerCase().includes('bengali'))
+                    );
+                    if (bnVoice) utterance.voice = bnVoice;
+
+                    window.speechSynthesis.speak(utterance);
+                } catch (err) {
+                    console.warn("Speech synthesis error:", err);
+                }
+            }
+        }
+
+        function getSmoothCurveX(z) {
+            return Math.sin(z * 0.0026) * 7.2 + Math.cos(z * 0.0011) * 2.0;
+        }
+
+        function getSmoothCurveAngle(z) {
+            const dxdz = 0.0026 * 7.2 * Math.cos(z * 0.0026) - 0.0011 * 2.0 * Math.sin(z * 0.0011);
+            return Math.atan(dxdz);
+        }
+
+        function init3D() {
+            const container = document.getElementById('canvas-container');
+
+            if (!window.THREE) {
+                container.innerHTML = '<div style="position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(#79c9ed,#d7edc4);color:#10251b;padding:24px;text-align:center;font:700 20px sans-serif">3D ইঞ্জিন লোড হয়নি। ইন্টারনেট চালু করে Chrome-এ ফাইলটি আবার খুলুন।</div>';
+                return;
+            }
+
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0xb8e2f4, 0.0016);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1400);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            ambientLight = new THREE.HemisphereLight(0xdaf2ff, 0x49613b, 1.1);
+            scene.add(ambientLight);
+
+            dirLight = new THREE.DirectionalLight(0xfffaed, 1.28);
+            dirLight.position.set(50, 100, 50);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1536;
+            dirLight.shadow.mapSize.height = 1536;
+            dirLight.shadow.camera.left = -90;
+            dirLight.shadow.camera.right = 90;
+            dirLight.shadow.camera.top = 90;
+            dirLight.shadow.camera.bottom = -90;
+            dirLight.shadow.bias = -0.00025;
+            scene.add(dirLight);
+
+            const ground = new THREE.Mesh(
+                new THREE.PlaneGeometry(1800, 3000),
+                new THREE.MeshStandardMaterial({ color: 0x4a873e, roughness: 1 })
+            );
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.set(0, -0.15, 800);
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            createWaterBody();
+            buildPlayerBus();
+            rebuildWorld();
+            applyEnvironmentMode(gameState.timeMode);
+            camera.position.set(0, 7, -17);
+            camera.lookAt(0, 1.9, 24);
+
+            window.addEventListener('resize', onWindowResize);
+            requestAnimationFrame(gameLoop);
+        }
+
+        function createWaterBody() {
+            const waterGeo = new THREE.PlaneGeometry(750, 420, 32, 32);
+            const waterMat = new THREE.MeshStandardMaterial({
+                color: 0x0284c7,
+                roughness: 0.1,
+                metalness: 0.8,
+                transparent: true,
+                opacity: 0.88
+            });
+            waterPlaneMesh = new THREE.Mesh(waterGeo, waterMat);
+            waterPlaneMesh.rotation.x = -Math.PI / 2;
+            waterPlaneMesh.position.set(0, -4.5, 550);
+            scene.add(waterPlaneMesh);
+
+            const bed = new THREE.Mesh(
+                new THREE.PlaneGeometry(770, 440),
+                new THREE.MeshStandardMaterial({ color: 0x0c4a6e, roughness: 0.9 })
+            );
+            bed.rotation.x = -Math.PI / 2;
+            bed.position.set(0, -10, 550);
+            scene.add(bed);
+        }
+
+        function applyEnvironmentMode(mode) {
+            if (!scene || !ambientLight || !dirLight) return;
+            if (mode === 'night') {
+                scene.background = new THREE.Color(0x070d19);
+                scene.fog = new THREE.FogExp2(0x070d19, 0.0065);
+                ambientLight.intensity = 0.25;
+                ambientLight.color.setHex(0x3b82f6);
+                dirLight.intensity = 0.35;
+                dirLight.color.setHex(0x93c5fd);
+            } else {
+                scene.background = new THREE.Color(0x87ceeb);
+                scene.fog = new THREE.FogExp2(0x87ceeb, 0.0026);
+                ambientLight.intensity = 0.8;
+                ambientLight.color.setHex(0xffffff);
+                dirLight.intensity = 1.28;
+                dirLight.color.setHex(0xfffaed);
+            }
+        }
+
+        /* =========================================================================
+           4. BUS PROCEDURAL 3D MODELING (WITH ANIMATED PASSENGER DOOR)
+           ========================================================================= */
+        function buildPlayerBus() {
+            if (busGroup) scene.remove(busGroup);
+
+            busGroup = new THREE.Group();
+            const config = BUS_TEMPLATES[gameState.selectedBus];
+
+            const bodyGeo = new THREE.BoxGeometry(2.6, 2.8, 8.5);
+            const bodyMat = new THREE.MeshStandardMaterial({
+                color: config.mainColor,
+                roughness: 0.2,
+                metalness: 0.12
+            });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.position.y = 1.6;
+            body.castShadow = true;
+            body.receiveShadow = true;
+            busGroup.add(body);
+
+            const roofGeo = new THREE.BoxGeometry(2.58, 0.2, 8.4);
+            const roofMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 });
+            const roof = new THREE.Mesh(roofGeo, roofMat);
+            roof.position.y = 3.05;
+            busGroup.add(roof);
+
+            const stripeGeo = new THREE.BoxGeometry(2.64, 0.5, 8.3);
+            const stripeMat = new THREE.MeshStandardMaterial({ color: config.stripeColor });
+            const stripe = new THREE.Mesh(stripeGeo, stripeMat);
+            stripe.position.y = 1.4;
+            busGroup.add(stripe);
+
+            const winGeo = new THREE.BoxGeometry(2.62, 0.9, 7.8);
+            const winMat = new THREE.MeshPhysicalMaterial({
+                color: 0x0f172a,
+                metalness: 0.9,
+                roughness: 0.1,
+                transparent: true,
+                opacity: 0.85
+            });
+            const windows = new THREE.Mesh(winGeo, winMat);
+            windows.position.y = 2.2;
+            busGroup.add(windows);
+
+            const frontWinGeo = new THREE.BoxGeometry(2.5, 1.1, 0.1);
+            const frontWin = new THREE.Mesh(frontWinGeo, winMat);
+            frontWin.position.set(0, 2.2, 4.21);
+            busGroup.add(frontWin);
+
+            const headGeo = new THREE.BoxGeometry(0.5, 0.25, 0.1);
+            const headMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+            const headL = new THREE.Mesh(headGeo, headMat);
+            headL.position.set(-0.9, 0.8, 4.26);
+            const headR = new THREE.Mesh(headGeo, headMat);
+            headR.position.set(0.9, 0.8, 4.26);
+            busGroup.add(headL, headR);
+
+            busDoorGroup = new THREE.Group();
+            busDoorGroup.position.set(-1.33, 1.5, 2.2);
+            const doorPanel = new THREE.Mesh(
+                new THREE.BoxGeometry(0.1, 2.1, 1.15),
+                new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.2 })
+            );
+            doorPanel.position.set(0, 0, -0.57);
+            const doorGlass = new THREE.Mesh(
+                new THREE.BoxGeometry(0.12, 0.75, 0.8),
+                new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.5 })
+            );
+            doorGlass.position.set(0, 0.45, -0.57);
+            busDoorGroup.add(doorPanel, doorGlass);
+            busGroup.add(busDoorGroup);
+
+            const bumper = new THREE.Mesh(
+                new THREE.BoxGeometry(2.55, 0.22, 0.18),
+                new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.75, roughness: 0.25 })
+            );
+            bumper.position.set(0, 0.48, 4.28);
+            busGroup.add(bumper);
+
+            const grille = new THREE.Mesh(
+                new THREE.BoxGeometry(0.9, 0.28, 0.06),
+                new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.35, roughness: 0.5 })
+            );
+            grille.position.set(0, 0.82, 4.31);
+            busGroup.add(grille);
+
+            const sideWindowGeo = new THREE.BoxGeometry(0.035, 0.78, 1.02);
+            const sideWindowMat = new THREE.MeshPhysicalMaterial({
+                color: 0x9bd5ef, metalness: 0.35, roughness: 0.12,
+                transparent: true, opacity: 0.62
+            });
+            for (let side of [-1, 1]) {
+                for (let z = -2.85; z <= 2.55; z += 1.12) {
+                    const w = new THREE.Mesh(sideWindowGeo, sideWindowMat);
+                    w.position.set(side * 1.315, 2.23, z);
+                    busGroup.add(w);
+                }
+                const mirrorArm = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.12, 0.12, 0.55),
+                    new THREE.MeshStandardMaterial({ color: 0x202833, metalness: 0.4 })
+                );
+                mirrorArm.position.set(side * 1.48, 2.12, 3.55);
+                busGroup.add(mirrorArm);
+                const mirror = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.16, 0.42, 0.34),
+                    new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.55, roughness: 0.2 })
+                );
+                mirror.position.set(side * 1.52, 2.16, 3.75);
+                busGroup.add(mirror);
+            }
+
+            const bannerGeo = new THREE.PlaneGeometry(1.8, 0.4);
+            const canvasBanner = document.createElement('canvas');
+            canvasBanner.width = 256;
+            canvasBanner.height = 64;
+            const ctx = canvasBanner.getContext('2d');
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, 256, 64);
+            ctx.fillStyle = '#facc15';
+            ctx.font = 'bold 28px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(config.name, 128, 42);
+            const bannerTex = new THREE.CanvasTexture(canvasBanner);
+            const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.DoubleSide });
+            const bannerMesh = new THREE.Mesh(bannerGeo, bannerMat);
+            bannerMesh.position.set(0, 2.9, 4.26);
+            busGroup.add(bannerMesh);
+
+            const wheelGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.5, 24);
+            const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.8 });
+            wheelGeo.rotateZ(Math.PI / 2);
+
+            const wheelPos = [
+                [-1.25, 0.55, 2.6], [1.25, 0.55, 2.6],
+                [-1.25, 0.55, -2.0], [1.25, 0.55, -2.0],
+                [-1.25, 0.55, -3.2], [1.25, 0.55, -3.2]
+            ];
+
+            wheelPos.forEach(pos => {
+                const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+                wheel.position.set(...pos);
+                wheel.castShadow = true;
+                busGroup.add(wheel);
+                const hub = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.22, 0.22, 0.53, 20),
+                    new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.8, roughness: 0.25 })
+                );
+                hub.rotation.z = Math.PI / 2;
+                hub.position.set(pos[0], pos[1], pos[2]);
+                busGroup.add(hub);
+            });
+
+            cockpitCamera = new THREE.Object3D();
+            cockpitCamera.position.set(-0.65, 2.25, 3.2);
+            busGroup.add(cockpitCamera);
+
+            busGroup.position.set(0, 0, 0);
+            scene.add(busGroup);
+        }
+
+        /* =========================================================================
+           5. SMOOTH FLAT HIGHWAY & MODIFIED TRAFFIC VEHICLES (SR BUS RULES)
+           ========================================================================= */
+        function clearWorld() {
+            roadSegments.forEach(seg => scene.remove(seg));
+            roadSegments = [];
+            trafficVehicles.forEach(v => scene.remove(v));
+            trafficVehicles = [];
+        }
+
+        function rebuildWorld() {
+            clearWorld();
+            for (let i = 0; i < TOTAL_SEGMENTS; i++) {
+                createRoadSegment(i * SEGMENT_LENGTH);
+            }
+            for (let i = 0; i < 8; i++) {
+                spawnTrafficVehicle((i + 1) * 58 + Math.random() * 25);
+            }
+        }
+
+        function createRoadSegment(zPos) {
+            const segGroup = new THREE.Group();
+            const overlapLen = SEGMENT_LENGTH + 12;
+            segGroup.position.set(getSmoothCurveX(zPos), 0, zPos);
+            segGroup.rotation.y = getSmoothCurveAngle(zPos);
+
+            const roadGeo = new THREE.PlaneGeometry(ROAD_WIDTH, overlapLen);
+            const roadMat = new THREE.MeshStandardMaterial({ color: 0x181d24, roughness: 0.62, metalness: 0.14 });
+            const road = new THREE.Mesh(roadGeo, roadMat);
+            road.rotation.x = -Math.PI / 2;
+            road.receiveShadow = true;
+            segGroup.add(road);
+
+            const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.75, metalness: 0.15 });
+            const railMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.7 });
+            for (const side of [-1, 1]) {
+                const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(2.8, overlapLen), shoulderMat);
+                shoulder.rotation.x = -Math.PI / 2;
+                shoulder.position.set(side * 8.3, 0.004, 0);
+                shoulder.receiveShadow = true;
+                segGroup.add(shoulder);
+
+                const edge = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.22, overlapLen),
+                    new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+                );
+                edge.rotation.x = -Math.PI / 2;
+                edge.position.set(side * 6.72, 0.02, 0);
+                segGroup.add(edge);
+
+                const guardrail = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.14, 0.45, overlapLen),
+                    railMat
+                );
+                guardrail.position.set(side * 7.25, 0.45, 0);
+                segGroup.add(guardrail);
+            }
+
+            const divGeo = new THREE.BoxGeometry(0.6, 0.38, overlapLen);
+            const divMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55 });
+            const divider = new THREE.Mesh(divGeo, divMat);
+            divider.position.y = 0.19;
+            segGroup.add(divider);
+
+            for (const dSide of [-0.42, 0.42]) {
+                const yellowStrip = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.14, overlapLen),
+                    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+                );
+                yellowStrip.rotation.x = -Math.PI / 2;
+                yellowStrip.position.set(dSide, 0.385, 0);
+                segGroup.add(yellowStrip);
+            }
+
+            const grassGeo = new THREE.PlaneGeometry(220, overlapLen);
+            const grassMat = new THREE.MeshStandardMaterial({
+                color: getTerrainColor(gameState.selectedRoute.type),
+                roughness: 1.0
+            });
+
+            const grassL = new THREE.Mesh(grassGeo, grassMat);
+            grassL.rotation.x = -Math.PI / 2;
+            grassL.position.set(-117, -0.05, 0);
+
+            const grassR = new THREE.Mesh(grassGeo, grassMat);
+            grassR.rotation.x = -Math.PI / 2;
+            grassR.position.set(117, -0.05, 0);
+
+            segGroup.add(grassL, grassR);
+
+            populateEnvironment(segGroup);
+
+            for (let z = -SEGMENT_LENGTH / 2; z < SEGMENT_LENGTH / 2; z += 10) {
+                const stripeGeo = new THREE.PlaneGeometry(0.18, 4.6);
+                const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+                const lane1 = new THREE.Mesh(stripeGeo, stripeMat);
+                lane1.rotation.x = -Math.PI / 2;
+                lane1.position.set(-3.5, 0.016, z);
+
+                const lane2 = new THREE.Mesh(stripeGeo, stripeMat);
+                lane2.rotation.x = -Math.PI / 2;
+                lane2.position.set(3.5, 0.016, z);
+
+                segGroup.add(lane1, lane2);
+            }
+
+            scene.add(segGroup);
+            roadSegments.push(segGroup);
+        }
+
+        function getTerrainColor(type) {
+            switch (type) {
+                case 'tea_gardens': return 0x15803d;
+                case 'sundarban_forest': return 0x047857;
+                case 'mountain_hills': return 0x3f6212;
+                default: return 0x166534;
+            }
+        }
+
+        function createTreeMesh(routeType) {
+            const tree = new THREE.Group();
+            const trunkGeo = new THREE.CylinderGeometry(0.25, 0.4, 2.5, 8);
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21 });
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+            trunk.position.y = 1.25;
+            tree.add(trunk);
+
+            const foliageColor = routeType === 'tea_gardens' ? 0x22c55e : 0x16a34a;
+            const crownGeo = new THREE.ConeGeometry(2.2, 4.5, 8);
+            const crownMat = new THREE.MeshStandardMaterial({ color: foliageColor, roughness: 0.8 });
+            const crown = new THREE.Mesh(crownGeo, crownMat);
+            crown.position.y = 4.2;
+            tree.add(crown);
+
+            return tree;
+        }
+
+        function populateEnvironment(group) {
+            const routeType = gameState.selectedRoute.type;
+
+            for (let i = -45; i < 45; i += 16) {
+                if (Math.random() > 0.2) {
+                    const tree = createTreeMesh(routeType);
+                    const side = Math.random() > 0.5 ? 1 : -1;
+                    tree.position.set(side * (Math.random() * 22 + 13), 0, i);
+                    group.add(tree);
+                }
+            }
+
+            for (let z = -50; z < 55; z += 35) {
+                for (const side of [-1, 1]) {
+                    const poleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.55, roughness: 0.4 });
+                    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 7.5, 8), poleMat);
+                    pole.position.set(side * 10.2, 3.75, z);
+                    pole.castShadow = true;
+                    group.add(pole);
+                    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 0.12), poleMat);
+                    arm.position.set(side * 9.55, 7.35, z);
+                    group.add(arm);
+                    const lamp = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.48, 0.16, 0.28),
+                        new THREE.MeshBasicMaterial({ color: gameState.timeMode === 'night' ? 0xffe6a3 : 0xdce8ef })
+                    );
+                    lamp.position.set(side * 8.85, 7.28, z);
+                    group.add(lamp);
+                }
+            }
+        }
+
+        function spawnTrafficVehicle(zPos) {
+            const lanes = [-5.2, -1.8, 1.8, 5.2];
+            const laneX = lanes[Math.floor(Math.random() * lanes.length)];
+            const vehicleTypes = ['truck', 'car', 'minibus'];
+            const vType = vehicleTypes[Math.floor(Math.random() * vehicleTypes.length)];
+            const colors = [0xef4444, 0x3b82f6, 0xeab308, 0xf8fafc, 0x10b981, 0xf97316];
+            const color = colors[Math.floor(Math.random() * colors.length)];
+
+            const carGroup = new THREE.Group();
+            const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.35, 16);
+            wheelGeo.rotateZ(Math.PI / 2);
+            const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
+
+            if (vType === 'truck') {
+                const cargo = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.3, 2.3, 4.4),
+                    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 })
+                );
+                cargo.position.set(0, 1.65, -0.8);
+                cargo.castShadow = true;
+
+                const cabin = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.2, 1.8, 1.8),
+                    new THREE.MeshStandardMaterial({ color, roughness: 0.3 })
+                );
+                cabin.position.set(0, 1.4, 2.1);
+                cabin.castShadow = true;
+
+                carGroup.add(cargo, cabin);
+                [[-1.1, 0.42, 2.1], [1.1, 0.42, 2.1], [-1.1, 0.42, -1.5], [1.1, 0.42, -1.5]].forEach(wp => {
+                    const w = new THREE.Mesh(wheelGeo, wheelMat);
+                    w.position.set(...wp);
+                    carGroup.add(w);
+                });
+            } else if (vType === 'minibus') {
+                const vanBody = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.05, 1.85, 4.5),
+                    new THREE.MeshStandardMaterial({ color, roughness: 0.28 })
+                );
+                vanBody.position.set(0, 1.25, 0);
+                vanBody.castShadow = true;
+
+                const vanWin = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.08, 0.65, 3.8),
+                    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.7 })
+                );
+                vanWin.position.set(0, 1.55, 0.1);
+
+                carGroup.add(vanBody, vanWin);
+                [[-0.95, 0.42, 1.4], [0.95, 0.42, 1.4], [-0.95, 0.42, -1.4], [0.95, 0.42, -1.4]].forEach(wp => {
+                    const w = new THREE.Mesh(wheelGeo, wheelMat);
+                    w.position.set(...wp);
+                    carGroup.add(w);
+                });
+            } else {
+                const lower = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.9, 0.8, 4.1),
+                    new THREE.MeshStandardMaterial({ color, roughness: 0.25, metalness: 0.2 })
+                );
+                lower.position.set(0, 0.75, 0);
+                lower.castShadow = true;
+
+                const upper = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.65, 0.65, 2.1),
+                    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.15, metalness: 0.6 })
+                );
+                upper.position.set(0, 1.42, -0.2);
+                upper.castShadow = true;
+
+                carGroup.add(lower, upper);
+                [[-0.9, 0.38, 1.25], [0.9, 0.38, 1.25], [-0.9, 0.38, -1.25], [0.9, 0.38, -1.25]].forEach(wp => {
+                    const w = new THREE.Mesh(wheelGeo, wheelMat);
+                    w.position.set(...wp);
+                    carGroup.add(w);
+                });
+            }
+
+            const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+            const tlMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+            [-0.65, 0.65].forEach(lx => {
+                const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.08), hlMat);
+                hl.position.set(lx, 0.85, 2.05);
+                const tl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.08), tlMat);
+                tl.position.set(lx, 0.85, -2.05);
+                carGroup.add(hl, tl);
+            });
+
+            carGroup.position.set(laneX + getSmoothCurveX(zPos), 0, zPos);
+            carGroup.userData.laneOffset = laneX;
+            carGroup.userData.speed = 32 + Math.random() * 38;
+            scene.add(carGroup);
+            trafficVehicles.push(carGroup);
+        }
+
+        /* =========================================================================
+           6. GAMEPLAY LOOP, UI & CONTROLS
+           ========================================================================= */
+        function showToast(msg) {
+            const toast = document.getElementById('toast-notify');
+            const msgEl = document.getElementById('toast-msg');
+            msgEl.textContent = msg;
+            toast.style.opacity = '1';
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.style.opacity = '0';
+            }, 3200);
+        }
+
+        function triggerCrashEffect() {
+            const overlay = document.getElementById('crash-overlay');
+            overlay.classList.remove('crash-effect');
+            void overlay.offsetWidth;
+            overlay.classList.add('crash-effect');
+        }
+
+        function updateMoneyDisplay() {
+            localStorage.setItem('bd_bus_money', String(gameState.money));
+            document.getElementById('total-money-display').textContent = `৳ ${gameState.money.toLocaleString('bn-BD')}`;
+            document.getElementById('hud-money-live').textContent = `৳ ${gameState.money.toLocaleString('bn-BD')}`;
+        }
+
+        function updateHUD() {
+            document.getElementById('hud-speed-val').textContent = Math.round(gameState.speed);
+            document.getElementById('hud-fuel-val').textContent = `${Math.max(0, Math.round(gameState.fuel))}%`;
+
+            const healthEl = document.getElementById('hud-health-val');
+            healthEl.textContent = `${Math.max(0, Math.round(gameState.health))}%`;
+            if (gameState.health < 40) {
+                healthEl.className = "text-base sm:text-lg font-bold text-red-500 animate-pulse";
+            } else if (gameState.health < 70) {
+                healthEl.className = "text-base sm:text-lg font-bold text-amber-400";
+            } else {
+                healthEl.className = "text-base sm:text-lg font-bold text-emerald-400";
+            }
+
+            document.getElementById('hud-dist-covered').textContent = `${gameState.distanceCovered.toFixed(1)} KM`;
+            document.getElementById('hud-dist-total').textContent = `${gameState.selectedRoute.km} KM`;
+
+            const pct = Math.min(100, (gameState.distanceCovered / gameState.selectedRoute.km) * 100);
+            document.getElementById('route-progress-bar').style.width = `${pct}%`;
+        }
+
+        function triggerStartPassengerBoarding() {
+            gameState.money += 2500;
+            gameState.doorIsOpen = true;
+            gameState.doorOpenTimer = 4.0;
+            updateMoneyDisplay();
+            showToast(`🚪 ট্রিপের শুরু: বাস টার্মিনালে সব যাত্রী উঠেছে! (+৳২,৫০০ ভাড়া)`);
+            speakBengaliDialogue(`ওস্তাদ, টার্মিনালে সব যাত্রী উইঠা গেছে! মোট ২৫০০ টাকা ভাড়া আদায় হইছে, এবার গাড়ি টান দেন!`);
+        }
+
+        function triggerEndPassengerAlighting() {
+            gameState.doorIsOpen = true;
+            gameState.doorOpenTimer = 5.0;
+            showToast("🚪 গন্তব্যে পৌঁছে দরজা খোলা হয়েছে: সব যাত্রী নিরাপদে নেমে গেছে!");
+        }
+
+        function trigger200KmStations(kmCheckpoint) {
+            if (gameState.money >= 10) {
+                gameState.money -= 10;
+            }
+            gameState.fuel = 100;
+            gameState.health = 100;
+
+            updateMoneyDisplay();
+            updateHUD();
+            showToast(`🛠️⛽ ${kmCheckpoint} কিমি ফুয়েল ও রিপেয়ার স্টেশন: তেল পূর্ণ ও গাড়ি ১০০% ঠিক করা হয়েছে!`);
+            speakBengaliDialogue(`ওস্তাদ, ${kmCheckpoint} কিলোমিটারের ফুয়েল আর রিপেয়ার স্টেশনে তেল ভইরা গাড়ি একদম ঠিক কইরা নিছি!`);
+        }
+
+        function refuelBus(autoRefuel = false) {
+            if (gameState.fuel >= 99) {
+                if (!autoRefuel) showToast("ফুয়েল ট্যাংকি ইতোমধ্যে পূর্ণ আছে!");
+                return;
+            }
+            const cost = 10;
+            if (gameState.money < cost) {
+                showToast("ফুয়েল ভরার জন্য পর্যাপ্ত টাকা (৳১০) নেই!");
+                speakBengaliDialogue("ওস্তাদ, ফুয়েল ভরার জন্য টাকা নেই!");
+                return;
+            }
+            gameState.money -= cost;
+            gameState.fuel = 100;
+            updateMoneyDisplay();
+            updateHUD();
+            showToast("ফুয়েল পাম্প থেকে ফুল ট্যাংকি তেল ভরা হয়েছে! (-৳১০)");
+            speakBengaliDialogue("ফুয়েল ভরা সম্পূর্ণ হয়েছে ওস্তাদ!");
+        }
+
+        function repairBus() {
+            if (gameState.health >= 99) {
+                showToast("গাড়ি সম্পূর্ণ নতুন আছে!");
+                return;
+            }
+            const cost = 200;
+            if (gameState.money < cost) {
+                showToast("মেরামতের জন্য পর্যাপ্ত টাকা (৳২০০) নেই!");
+                speakBengaliDialogue("ওস্তাদ, গাড়ি মেরামতের টাকা নেই!");
+                return;
+            }
+            gameState.money -= cost;
+            gameState.health = 100;
+            updateMoneyDisplay();
+            updateHUD();
+            showToast("গাড়ি মেরামত সম্পন্ন হয়েছে! (+১০০% কন্ডিশন, -৳২০০)");
+            speakBengaliDialogue("গাড়ি একদম নতুন হইয়া গেছে ওস্তাদ!");
+        }
+
+        function gameLoop(now) {
+            requestAnimationFrame(gameLoop);
+            const dt = Math.min(0.1, (now - lastTime) / 1000);
+            lastTime = now;
+
+            if (waterPlaneMesh) {
+                waterAnimTime += dt;
+                waterPlaneMesh.position.y = -4.5 + Math.sin(waterAnimTime * 2) * 0.15;
+            }
+
+            if (busDoorGroup) {
+                if (gameState.doorIsOpen) {
+                    gameState.doorOpenTimer -= dt;
+                    busDoorGroup.rotation.y = THREE.MathUtils.lerp(busDoorGroup.rotation.y, Math.PI * 0.45, dt * 8);
+                    if (gameState.doorOpenTimer <= 0) {
+                        gameState.doorIsOpen = false;
+                        showToast("🚪 দরজা বন্ধ করা হয়েছে!");
+                    }
+                } else {
+                    busDoorGroup.rotation.y = THREE.MathUtils.lerp(busDoorGroup.rotation.y, 0, dt * 8);
+                }
+            }
+
+            if (gameState.isDriving && !gameState.isPaused && !gameState.tripCompleted) {
+                const accelerating = keys.w || touchGas;
+                const braking = keys.s || touchBrake;
+
+                if (gameState.fuel > 0 && gameState.health > 0) {
+                    if (accelerating) {
+                        gameState.speed = Math.min(gameState.maxSpeed, gameState.speed + 45 * dt);
+                    } else if (braking) {
+                        gameState.speed = Math.max(0, gameState.speed - 70 * dt);
+                    } else {
+                        gameState.speed = Math.max(0, gameState.speed - 18 * dt);
+                    }
+                } else {
+                    gameState.speed = Math.max(0, gameState.speed - 30 * dt);
+                    if (gameState.health <= 0 && Math.random() < 0.02) {
+                        showToast("গাড়ি বিকল হয়ে গেছে! মেরামত বাটন (৳২০০) চাপুন।");
+                    }
+                }
+
+                let steerInput = touchSteer;
+                if (keys.d) steerInput -= 1;
+                if (keys.a) steerInput += 1;
+
+                if (gameState.speed > 1) {
+                    const lateralSpeed = steerInput * 7.8 * (gameState.speed / gameState.maxSpeed);
+                    busGroup.position.x = THREE.MathUtils.clamp(
+                        busGroup.position.x + lateralSpeed * dt,
+                        -ROAD_WIDTH / 2 + 1.6,
+                        ROAD_WIDTH / 2 - 1.6
+                    );
+                    busGroup.rotation.z = THREE.MathUtils.lerp(busGroup.rotation.z, -steerInput * 0.045, dt * 10);
+                } else {
+                    busGroup.rotation.z = THREE.MathUtils.lerp(busGroup.rotation.z, 0, dt * 8);
+                }
+
+                document.getElementById('touch-steering').style.transform = `rotate(${steerInput * 45}deg)`;
+
+                const worldMoveZ = (gameState.speed / 3.6) * dt;
+                gameState.distanceCovered += (gameState.speed * dt) / 18;
+                gameState.fuel = Math.max(0, gameState.fuel - (gameState.speed * 0.008) * dt);
+
+                const checkpoint200 = Math.floor(gameState.distanceCovered / 200) * 200;
+                if (checkpoint200 >= 200 && checkpoint200 > gameState.lastStation200Km) {
+                    gameState.lastStation200Km = checkpoint200;
+                    trigger200KmStations(checkpoint200);
+                }
+
+                trafficVehicles.forEach(veh => {
+                    const relSpeed = ((gameState.speed - veh.userData.speed) / 3.6) * dt;
+                    veh.position.z -= relSpeed;
+                    if (veh.position.z < -25 || veh.position.z > TOTAL_SEGMENTS * SEGMENT_LENGTH) {
+                        veh.position.z = 280 + Math.random() * 150;
+                    }
+                    veh.position.x = getSmoothCurveX(veh.position.z) + (veh.userData.laneOffset || 0);
+
+                    const dx = Math.abs(busGroup.position.x - veh.position.x);
+                    const dz = Math.abs(busGroup.position.z - veh.position.z);
+                    if (dx < 2.2 && dz < 4.5) {
+                        gameState.health = Math.max(0, gameState.health - 25);
+                        gameState.speed = Math.max(0, gameState.speed - 40);
+                        veh.position.z += 15;
+                        triggerCrashEffect();
+                        showToast("⚠️ ধাক্কা লেগেছে! গাড়ির ক্ষতি হয়েছে (-২৫% কন্ডিশন)");
+                        speakBengaliDialogue("ওস্তাদ দেইখ্যা! সিনেমার ভিলেনের মতো ধাক্কা মারলেন, গাড়ি ভাইঙ্গা যাইবো!");
+                    }
+                });
+
+                if (gameState.distanceCovered >= gameState.selectedRoute.km) {
+                    gameState.distanceCovered = gameState.selectedRoute.km;
+                    gameState.speed = 0;
+                    gameState.tripCompleted = true;
+                    gameState.money += 5000;
+                    updateMoneyDisplay();
+                    triggerEndPassengerAlighting();
+                    speakBengaliDialogue("অভিনন্দন ওস্তাদ! গন্তব্যে পৌঁছে গেছি, সব যাত্রী নেমে যাচ্ছে! ট্রিপ সম্পন্ন হইছে!");
+                    openModal(
+                        "অভিনন্দন! ট্রিপ সম্পন্ন হয়েছে 🎉",
+                        `${gameState.selectedRoute.name} রুট সফলভাবে শেষ করেছেন। সব যাত্রী নেমে গেছে এবং বোনাস ৳৫,০০০ যোগ হয়েছে!`,
+                        false
+                    );
+                }
+
+                roadSegments.forEach(seg => {
+                    seg.position.z -= worldMoveZ;
+                    if (seg.position.z < -SEGMENT_LENGTH) {
+                        seg.position.z += TOTAL_SEGMENTS * SEGMENT_LENGTH;
+                    }
+                    const zVal = seg.position.z;
+                    seg.position.x = getSmoothCurveX(zVal);
+                    seg.rotation.y = getSmoothCurveAngle(zVal);
+                });
+
+                helperTimer += dt;
+                if (helperTimer >= 20) {
+                    helperTimer = 0;
+                    const line = HELPER_DIALOGUES[Math.floor(Math.random() * HELPER_DIALOGUES.length)];
+                    document.getElementById('helper-text').textContent = `"${line}"`;
+                    speakBengaliDialogue(line);
+                }
+
+                updateHUD();
+            }
+
+            if (gameState.cameraMode === 'interior' && cockpitCamera) {
+                const worldPos = new THREE.Vector3();
+                cockpitCamera.getWorldPosition(worldPos);
+                camera.position.lerp(worldPos, 0.4);
+                camera.lookAt(busGroup.position.x, busGroup.position.y + 2.1, busGroup.position.z + 35);
+            } else {
+                const targetCamPos = new THREE.Vector3(
+                    busGroup.position.x * 0.85,
+                    busGroup.position.y + 6.2,
+                    busGroup.position.z - 13.5
+                );
+                camera.position.lerp(targetCamPos, 0.15);
+                camera.lookAt(busGroup.position.x * 0.82, busGroup.position.y + 1.9, busGroup.position.z + 24);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function openModal(title, desc, showResume = true) {
+            gameState.isPaused = true;
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-desc').textContent = desc;
+            document.getElementById('modal-resume-btn').style.display = showResume ? 'inline-block' : 'none';
+            document.getElementById('modal-overlay').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            gameState.isPaused = false;
+            document.getElementById('modal-overlay').classList.add('hidden');
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        /* =========================================================================
+           7. UI WIRING & EVENT LISTENERS
+           ========================================================================= */
+        function renderRouteList() {
+            const container = document.getElementById('route-selector');
+            container.innerHTML = '';
+            ROUTE_DATA.forEach(route => {
+                const active = gameState.selectedRoute.id === route.id;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `w-full text-left p-2.5 rounded-xl border transition ${
+                    active
+                        ? 'border-emerald-400 bg-emerald-500/20 text-white'
+                        : 'border-white/10 bg-slate-900/60 text-gray-300 hover:border-emerald-400/50'
+                }`;
+                btn.innerHTML = `
+                    <div class="flex justify-between font-bold">
+                        <span>${route.name}</span>
+                        <span class="text-amber-400">${route.km} KM</span>
+                    </div>
+                    <div class="text-[11px] text-gray-400 mt-0.5">${route.desc}</div>
+                `;
+                btn.addEventListener('click', () => {
+                    gameState.selectedRoute = route;
+                    renderRouteList();
+                    rebuildWorld();
+                });
+                container.appendChild(btn);
+            });
+        }
+
+        function initUIEvents() {
+            updateMoneyDisplay();
+            renderRouteList();
+
+            document.querySelectorAll('.bus-opt-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.bus-opt-btn').forEach(b => {
+                        b.classList.remove('active', 'border-emerald-400', 'bg-emerald-500/20');
+                    });
+                    btn.classList.add('active', 'border-emerald-400', 'bg-emerald-500/20');
+                    gameState.selectedBus = btn.dataset.bus;
+                    buildPlayerBus();
+                });
+            });
+
+            document.getElementById('time-mode-select').addEventListener('change', (e) => {
+                gameState.timeMode = e.target.value;
+                applyEnvironmentMode(gameState.timeMode);
+            });
+
+            document.getElementById('camera-mode-select').addEventListener('change', (e) => {
+                gameState.cameraMode = e.target.value;
+                updateCameraOverlay();
+            });
+
+            document.getElementById('voice-toggle-btn').addEventListener('click', () => {
+                gameState.voiceEnabled = !gameState.voiceEnabled;
+                const icon = document.getElementById('voice-icon');
+                if (gameState.voiceEnabled) {
+                    icon.className = "fa-solid fa-volume-high text-xs animate-pulse";
+                    speakBengaliDialogue("হেলপার কালামের সিনেমার ভয়েস চালু হইছে ওস্তাদ!");
+                } else {
+                    icon.className = "fa-solid fa-volume-xmark text-xs text-red-400";
+                    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+                }
+            });
+
+            document.getElementById('reset-money-btn').addEventListener('click', () => {
+                gameState.money = 500;
+                updateMoneyDisplay();
+                showToast("টাকা রিসেট করা হয়েছে (৳ ৫০০)");
+            });
+
+            document.getElementById('start-game-btn').addEventListener('click', () => {
+                loadVoices();
+                gameState.isDriving = true;
+                gameState.isPaused = false;
+                gameState.tripCompleted = false;
+                gameState.speed = 0;
+                gameState.fuel = 100;
+                gameState.health = 100;
+                gameState.distanceCovered = 0;
+                gameState.lastStation200Km = 0;
+                gameState.doorOpenTimer = 0;
+                gameState.doorIsOpen = false;
+                helperTimer = 0;
+
+                document.getElementById('hud-route-name').textContent = gameState.selectedRoute.name;
+                updateHUD();
+                updateCameraOverlay();
+
+                document.getElementById('main-menu').classList.add('hidden');
+                document.getElementById('game-hud').classList.remove('hidden');
+                document.getElementById('game-hud').classList.add('flex');
+
+                triggerStartPassengerBoarding();
+            });
+
+            document.getElementById('horn-btn').addEventListener('click', playBusHorn);
+
+            document.getElementById('cam-toggle-btn').addEventListener('click', () => {
+                gameState.cameraMode = gameState.cameraMode === 'exterior' ? 'interior' : 'exterior';
+                updateCameraOverlay();
+            });
+
+            document.getElementById('refuel-btn').addEventListener('click', () => refuelBus(false));
+            document.getElementById('repair-btn').addEventListener('click', repairBus);
+
+            document.getElementById('pause-game-btn').addEventListener('click', () => {
+                openModal("গেম পজ করা হয়েছে", "আপনি কি আবার মূল মেনুতে ফিরতে চান?", true);
+            });
+
+            document.getElementById('modal-resume-btn').addEventListener('click', closeModal);
+
+            document.getElementById('modal-menu-btn').addEventListener('click', () => {
+                closeModal();
+                gameState.isDriving = false;
+                document.getElementById('game-hud').classList.add('hidden');
+                document.getElementById('game-hud').classList.remove('flex');
+                document.getElementById('main-menu').classList.remove('hidden');
+            });
+
+            window.addEventListener('keydown', (e) => {
+                const k = e.key.toLowerCase();
+                if (k === 'w' || e.key === 'ArrowUp') { keys.w = true; e.preventDefault(); }
+                if (k === 's' || e.key === 'ArrowDown') { keys.s = true; e.preventDefault(); }
+                if (k === 'a' || e.key === 'ArrowLeft') { keys.a = true; e.preventDefault(); }
+                if (k === 'd' || e.key === 'ArrowRight') { keys.d = true; e.preventDefault(); }
+                if (k === 'h' && gameState.isDriving) playBusHorn();
+                if (k === 'f' && gameState.isDriving) refuelBus(false);
+            });
+
+            window.addEventListener('keyup', (e) => {
+                const k = e.key.toLowerCase();
+                if (k === 'w' || e.key === 'ArrowUp') keys.w = false;
+                if (k === 's' || e.key === 'ArrowDown') keys.s = false;
+                if (k === 'a' || e.key === 'ArrowLeft') keys.a = false;
+                if (k === 'd' || e.key === 'ArrowRight') keys.d = false;
+            });
+
+            const gasBtn = document.getElementById('btn-gas');
+            const brakeBtn = document.getElementById('btn-brake');
+            ['mousedown', 'touchstart'].forEach(ev => {
+                gasBtn.addEventListener(ev, (e) => { e.preventDefault(); touchGas = true; });
+                brakeBtn.addEventListener(ev, (e) => { e.preventDefault(); touchBrake = true; });
+            });
+            ['mouseup', 'mouseleave', 'touchend', 'touchcancel'].forEach(ev => {
+                gasBtn.addEventListener(ev, () => { touchGas = false; });
+                brakeBtn.addEventListener(ev, () => { touchBrake = false; });
+            });
+
+            const steerEl = document.getElementById('touch-steering');
+            let steeringActive = false;
+            steerEl.addEventListener('pointerdown', (e) => {
+                steeringActive = true;
+                steerEl.setPointerCapture(e.pointerId);
+            });
+            steerEl.addEventListener('pointermove', (e) => {
+                if (!steeringActive) return;
+                const rect = steerEl.getBoundingClientRect();
+                const centerX = rect.left + rect.width / 2;
+                touchSteer = -THREE.MathUtils.clamp((e.clientX - centerX) / (rect.width / 2), -1, 1);
+            });
+            steerEl.addEventListener('pointerup', () => {
+                steeringActive = false;
+                touchSteer = 0;
+            });
+        }
+
+        function updateCameraOverlay() {
+            const overlay = document.getElementById('cockpit-overlay');
+            const btnText = document.getElementById('cam-btn-text');
+            if (gameState.cameraMode === 'interior') {
+                overlay.style.opacity = '1';
+                btnText.textContent = 'বাহির ভিউ';
+            } else {
+                overlay.style.opacity = '0';
+                btnText.textContent = 'ককপিট ভিউ';
+            }
+        }
+
+        initUIEvents();
+        init3D();
+    </script>
+</body>
+</html>
+```[cite: 1, 2]
+
+এই কোডটি একটি `.html` ফাইলে সেভ করে ব্রাউজারে ওপেন করলেই সরাসরি খেলতে পারবেন[cite: 1, 2]। কোনো অতিরিক্ত ফিচার বা পরিবর্তন চাইলে জানাতে পারেন।
